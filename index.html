@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cozy Seasonal Scene</title>
+  <style>
+    :root{--shadow:2px 2px 4px rgba(0,0,0,.7)}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{height:100vh;overflow:hidden;position:relative;font-family:system-ui,sans-serif}
+    
+    /* Фоны для сезонов */
+    body.autumn::before{content:"";position:fixed;inset:0;background:linear-gradient(to bottom, #87CEEB 0%, #FFB84D 60%, #FF9F5A 100%);z-index:1}
+    body.winter::before{content:"";position:fixed;inset:0;background:linear-gradient(to bottom, #7B9FBD 0%, #A8C5DD 40%, #D0E4F5 100%);z-index:1}
+    body.spring::before{content:"";position:fixed;inset:0;background:linear-gradient(to bottom, #87CEEB 0%, #A7D8A8 40%, #FFD6E7 100%);z-index:1}
+    body.summer::before{content:"";position:fixed;inset:0;background:linear-gradient(to bottom, #87CEEB 0%, #4AA3DF 30%, #1E90FF 60%, #87CEEB 100%);z-index:1}
+    
+    #autumnBackground{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none}
+    #winterBackground{position:fixed;bottom:0;left:0;width:100%;height:85%;z-index:2;pointer-events:none;display:none}
+    #springBackground{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none}
+    #summerBackground{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none}
+    
+    #clouds{position:fixed;inset:0;z-index:3;pointer-events:none}
+    #fog{position:fixed;inset:0;z-index:4;pointer-events:none}
+    #people{position:fixed;bottom:0;left:0;width:100%;height:50%;z-index:6;pointer-events:none}
+    #ground{position:fixed;bottom:0;left:0;width:100%;height:120px;z-index:5;pointer-events:none}
+    #leafCarpet{position:fixed;bottom:0;left:0;width:100%;height:120px;z-index:7;pointer-events:none;overflow:hidden}
+    
+    canvas{position:fixed;inset:0;width:100vw;height:100vh;z-index:8;pointer-events:none}
+    #overlay{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:9;display:none;pointer-events:none}
+    
+    #date{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;font-size:28px;padding:8px 14px;border-radius:12px;background:rgba(0,0,0,.18);backdrop-filter:blur(3px);color:#fff;text-shadow:var(--shadow)}
+    #startSound{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;padding:10px 18px;border:none;border-radius:10px;font-size:16px;color:#fff;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);cursor:pointer}
+    #errors{position:fixed;right:10px;bottom:10px;z-index:30;max-width:40ch;padding:8px 10px;border-radius:8px;font:12px/1.3 system-ui;background:rgba(0,0,0,.6);color:#fdd;display:none;white-space:pre-wrap}
+    
+    
+    .cloud,.fog{position:absolute;border-radius:50%}
+    .fog{background:rgba(255,255,255,.25);filter:blur(40px)}
+    .person{position:absolute;bottom:0}
+    
+    @media(max-width:768px){
+      #date{font-size:20px;padding:6px 10px}
+      #startSound{font-size:14px;padding:8px 14px;bottom:15px}
+    }
+  </style>
+</head>
+<body>
+  <div id="date"></div>
+  <button id="startSound">▶ Play Sound</button>
+  <div id="autumnBackground"></div>
+  <div id="winterBackground"></div>
+  <div id="springBackground"></div>
+  <div id="summerBackground"></div>
+  <div id="clouds"></div>
+  <div id="fog"></div>
+  <div id="people"></div>
+  <div id="ground"></div>
+  <div id="leafCarpet"></div>
+  <canvas id="canvas"></canvas>
+  <div id="overlay"></div>
+  <div id="errors"></div>
+
+  <script>
+    const $=(s)=>document.getElementById(s);
+    const [dateEl,canvas,ctx,errBox,startBtn,peopleEl,carpetEl,groundEl,autumnBg,winterBg,springBg,summerBg]=[$("date"),$("canvas"),$("canvas").getContext("2d"),$("errors"),$("startSound"),$("people"),$("leafCarpet"),$("ground"),$("autumnBackground"),$("winterBackground"),$("springBackground"),$("summerBackground")];
+    
+    const now=new Date();
+    dateEl.textContent=now.toLocaleDateString("en-US",{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+    
+    // Определение сезона по месяцу
+    const month=now.getMonth(); // 0-11
+    let season;
+    if(month>=8&&month<=10){
+      season='autumn'; // 8-10: осень
+    }else if(month===11||month<=1){
+      season='winter'; // 11,0,1: зима
+    }else if(month>=2&&month<=4){
+      season='spring'; // 2-4: весна
+    }else{
+      season='summer'; // 5-7: лето
+    }
+    document.body.className=season;
+    
+    // Ресурсы по сезонам
+    const resources={
+      autumn:{
+        background: "autumn/images_autumn/autumn_forest/autumn_forest.png",
+        particles:["autumn/images_autumn/leaves/leaf1.png","autumn/images_autumn/leaves/leaf2.png","autumn/images_autumn/leaves/leaf3.png","autumn/images_autumn/leaves/leaf4.png"],
+        people:{
+          chilling:"autumn/images_autumn/people/chilling.png",
+          coffee:"autumn/images_autumn/people/coffee.png",
+          running:"autumn/images_autumn/people/running.png",
+          umbrella:"autumn/images_autumn/people/umbrella.png"
+        },
+        sounds:{
+          rain:"autumn/sounds_autumn/rain.mp3",
+          rainfall:"autumn/sounds_autumn/rainfall.mp3",
+          wind:"autumn/sounds_autumn/wind.mp3"
+        }
+      },
+      winter:{
+        background:"winter/images_winter/people/winter_forest.png",
+        particles:["winter/images_winter/snow/snowflakes/snow1.png","winter/images_winter/snow/snowflakes/snow2.png","winter/images_winter/snow/snowflakes/snow3.png"],
+        people:{
+          tree:"winter/images_winter/people/tree.png",
+          carry:"winter/images_winter/people/carry.png",
+          dog:"winter/images_winter/people/dog.png",
+          running:"winter/images_winter/people/running.png",
+          car:"winter/images_winter/people/car.png",
+          car2:"winter/images_winter/people/car2.png"
+        },
+        sounds:{
+          wind:"winter/sounds_winter/wind.mp3",
+          blizzard:"winter/sounds_winter/winter-wind-blizzard.mp3"
+        }
+      },
+      spring:{
+        background: "spring/images_spring/spring_trees.png",
+        particles:["spring/images_spring/blossom1.png","spring/images_spring/blossom2.png","spring/images_spring/blossom3.png"],
+        people:{
+          coffee:"spring/images_spring/coffee.png",
+          couple:"spring/images_spring/couple.png",
+          walking:"spring/images_spring/walking.png",
+          phone:"spring/images_spring/phone.png",
+          car:"spring/images_spring/car.png"
+        },
+        sounds:{
+          birds:"spring/sounds_spring/birds.mp3",
+          rain:"spring/sounds_spring/rain.mp3",
+          wind:"spring/sounds_spring/spring_wind.mp3"
+        }
+      },
+      summer:{
+        background: "summer/images_summer/summer_trees.png",
+        particles:[], // Летом нет партиклей
+        people:{
+          looking:"summer/images_summer/looking.png",
+          scooter:"summer/images_summer/scooter.png",
+          walking_summer:"summer/images_summer/walking_summer.png",
+          car:"summer/images_summer/car.png"
+        },
+        sounds:{
+          summer_rain:"summer/sounds_summer/summer_rain.mp3",
+          summer_storm:"summer/sounds_summer/summer_storm.mp3",
+          birds:"summer/sounds_summer/birds.mp3",
+          cicadas:"summer/sounds_summer/cicadas.mp3"
+        },
+        grass: "summer/images_summer/grass.png"
+      }
+    };
+    
+    const currentRes=resources[season];
+    
+    const showErr=(m)=>{errBox.style.display="block";errBox.textContent+=(errBox.textContent?"\n":"")+m;console.error(m)};
+    
+    const preload=(srcs)=>Promise.allSettled(srcs.map(s=>new Promise((res,rej)=>{
+      const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("Not found: "+s));i.src=s;
+    }))).then(r=>{r.filter(x=>x.status==="rejected").forEach(x=>showErr(x.reason.message));return r.filter(x=>x.status==="fulfilled").map(x=>x.value)});
+    
+    const preloadPeople=()=>Promise.all(Object.entries(currentRes.people).map(([k,v])=>
+      preload([v]).then(imgs=>({type:k,img:imgs[0]}))
+    )).then(arr=>arr.filter(x=>x.img));
+    
+    const preloadBackground=()=>{
+      if(currentRes.background){
+        return preload([currentRes.background]).then(imgs=>imgs[0]);
+      }
+      return Promise.resolve(null);
+    };
+    
+    const preloadGrass=()=>{
+      if(season==='summer' && currentRes.grass){
+        return preload([currentRes.grass]).then(imgs=>imgs[0]);
+      }
+      return Promise.resolve(null);
+    };
+    
+    const resize=()=>{canvas.width=innerWidth;canvas.height=innerHeight};
+    resize();addEventListener("resize",resize);
+    
+    // Универсальный класс частиц
+    class Particle{
+      constructor(imgs,type){this.imgs=imgs;this.type=type;this.reset(1)}
+      reset(f=0){
+        const w=canvas.width,h=canvas.height;
+        this.x=Math.random()*w;
+        this.y=f?Math.random()*-h:-20;
+        this.size=this.type==='snow'?10+Math.random()*20:
+                  this.type==='blossom'?30+Math.random()*50:
+                  24+Math.random()*36;
+        this.speed=this.type==='snow'?0.8+Math.random()*2:
+                   this.type==='blossom'?0.5+Math.random()*1.5:
+                   1+Math.random()*2;
+        this.angle=Math.random()*Math.PI*2;
+        this.spin=this.type==='snow'?.005+Math.random()*.01:
+                  this.type==='blossom'?.003+Math.random()*.008:
+                  .01+Math.random()*.02;
+        this.img=this.imgs.length?this.imgs[~~(Math.random()*this.imgs.length)]:null;
+        this.color=this.type==='snow'?"#FFFFFF":
+                  this.type==='blossom'?["#FFB7C5","#FFD1DC","#FFE4E9","#F8C8DC"][~~(Math.random()*4)]:
+                  ["#ff9f1c","#ffbf69","#d62828","#f77f00"][~~(Math.random()*4)];
+        this.drift=this.type==='snow'?Math.random()*0.5:
+                   this.type==='blossom'?0.8:
+                   0.6;
+      }
+      update(){this.y+=this.speed;this.angle+=this.spin;this.x+=Math.sin(this.angle)*this.drift;if(this.y>canvas.height+this.size)this.reset()}
+      draw(){
+        ctx.save();ctx.translate(this.x,this.y);ctx.rotate(this.angle);
+        if(this.img)ctx.drawImage(this.img,-this.size/2,-this.size/2,this.size,this.size);
+        else{
+          if(this.type==='snow'){
+            ctx.shadowColor='#1E3A5F';
+            ctx.shadowBlur=12;
+            ctx.fillStyle='#FFFFFF';
+            ctx.strokeStyle='#B0C4DE';
+            ctx.lineWidth=2;
+            ctx.beginPath();
+            ctx.arc(0,0,this.size/2,0,Math.PI*2);
+            ctx.fill();
+            ctx.stroke();
+          }else if(this.type==='blossom'){
+            ctx.fillStyle=this.color;
+            ctx.strokeStyle="rgba(255,255,255,.3)";
+            ctx.lineWidth=1;
+            ctx.beginPath();
+            for(let i=0;i<5;i++){
+              const angle=i*(Math.PI*2/5);
+              const radius=this.size/2;
+              const x=Math.cos(angle)*radius;
+              const y=Math.sin(angle)*radius;
+              if(i===0)ctx.moveTo(x,y);
+              else ctx.lineTo(x,y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }else{
+            ctx.fillStyle=this.color;
+            ctx.beginPath();
+            ctx.ellipse(0,0,this.size/2.2,this.size/1.3,0,0,Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle="rgba(0,0,0,.15)";
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    
+    class Raindrop{
+      constructor(h=0){this.h=h;this.reset(1)}
+      reset(f=0){
+        const w=canvas.width,h=canvas.height;
+        this.x=Math.random()*w;
+        this.y=f?Math.random()*-h:-10;
+        this.len=this.h?25+Math.random()*15:15+Math.random()*10;
+        this.speed=this.h?12+Math.random()*6:6+Math.random()*4;
+        this.op=this.h?.8:.5;
+        this.angle=this.h?Math.PI/4:0;
+        this.drift=this.h?2:0;
+      }
+      update(){
+        this.y+=this.speed;
+        if(this.h) {
+          this.x+=Math.sin(Date.now()*0.002 + this.x*0.01)*this.drift;
+        }
+        if(this.y>canvas.height+this.len)this.reset()
+      }
+      draw(){
+        ctx.save();
+        if(this.h) {
+          ctx.translate(this.x, this.y);
+          ctx.rotate(this.angle);
+          ctx.strokeStyle=`rgba(255,255,255,${this.op})`;
+          ctx.lineWidth=1.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, this.len);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle=`rgba(255,255,255,${this.op})`;
+          ctx.lineWidth=1;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(this.x, this.y+this.len);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    
+    class WindLine{
+      constructor(dir=1){this.dir=dir;this.reset()}
+      reset(){this.y=Math.random()*canvas.height;this.len=100+Math.random()*220;this.speed=1+Math.random()*2;this.amp=18+Math.random()*28;this.freq=.01+Math.random()*.02;this.x=this.dir>0?-this.len:canvas.width+this.len;this.op=.12+Math.random()*.1}
+      update(){this.x+=this.speed*2*this.dir;if(this.dir>0&&this.x>canvas.width+this.len)this.reset();if(this.dir<0&&this.x<-this.len)this.reset()}
+      draw(){ctx.strokeStyle=`rgba(255,255,255,${this.op})`;ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<this.len;i+=10){const px=this.x+i*this.dir,py=this.y+Math.sin(i*this.freq+Date.now()*.002)*this.amp;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.stroke()}
+    }
+    
+    let audio1,audio2,audio3,audio4;
+    if(season==='autumn'){
+      audio1=new Audio(currentRes.sounds.wind);
+      audio2=new Audio(currentRes.sounds.rain);
+      audio3=new Audio(currentRes.sounds.rainfall);
+      audio1.loop=audio2.loop=audio3.loop=1;
+      audio3.volume=.3;audio2.volume=audio1.volume=.5;
+    }else if(season==='winter'){
+      audio1=new Audio(currentRes.sounds.wind);
+      audio2=new Audio(currentRes.sounds.blizzard);
+      audio3=new Audio("winter/sounds_winter/winter-wind.mp3");
+      audio1.loop=audio2.loop=audio3.loop=1;
+      audio1.volume=audio2.volume=audio3.volume=.5;
+    }else if(season==='spring'){
+      audio1=new Audio(currentRes.sounds.birds);
+      audio2=new Audio(currentRes.sounds.rain);
+      audio3=new Audio(currentRes.sounds.wind);
+      audio1.loop=audio2.loop=audio3.loop=1;
+      audio1.volume=.4;audio2.volume=.3;audio3.volume=.5;
+    }else if(season==='summer'){
+      audio1=new Audio(currentRes.sounds.summer_rain);
+      audio2=new Audio(currentRes.sounds.summer_storm);
+      audio3=new Audio(currentRes.sounds.birds);
+      audio4=new Audio(currentRes.sounds.cicadas);
+      audio1.loop=audio2.loop=audio3.loop=audio4.loop=1;
+      audio1.volume=.5;audio2.volume=.5;audio3.volume=.4;audio4.volume=.4;
+    }
+    
+    let mode;
+    if(season==='autumn'){
+      mode=~~(Math.random()*5);
+    }else if(season==='winter'){
+      mode=~~(Math.random()*3);
+    }else if(season==='spring'){
+      mode=~~(Math.random()*3);
+    }else if(season==='summer'){
+      mode=~~(Math.random()*3); // 0: солнечно, 1: дождь (summer_rain), 2: гроза (summer_storm)
+    }
+    
+    const cloudArr=[];
+    
+    startBtn.onclick=()=>{
+      if(season==='autumn'){
+        [audio1,audio2,audio3,audio2,audio1][mode]?.play().catch(()=>{})
+      }else if(season==='winter'){
+        [audio3,audio2,audio3][mode]?.play().catch(()=>{})
+      }else if(season==='spring'){
+        if(mode===0){
+          audio1.play().catch(()=>{});
+        }else if(mode===1){
+          audio2.play().catch(()=>{});
+        }else if(mode===2){
+          audio3.play().catch(()=>{});
+        }
+      }else if(season==='summer'){
+        if(mode===0){
+          // Солнечная погода - птицы и цикады
+          audio3.play().catch(()=>{});
+          audio4.play().catch(()=>{});
+        }else if(mode===1){
+          // Летний дождь
+          audio1.play().catch(()=>{});
+        }else if(mode===2){
+          // Летняя гроза
+          audio2.play().catch(()=>{});
+        }
+      }
+      startBtn.style.display="none";
+    };
+    
+    const makeClouds=(hvy=0)=>{
+      const c=$("clouds");c.innerHTML="";cloudArr.length=0;
+      const color=season==='winter'?"rgba(180,200,220,.95)":
+                 season==='spring'?"rgba(255,255,255,.7)":
+                 season==='summer'?"rgba(255,255,255,.95)": // Летом более яркие облака
+                 "rgba(255,255,255,.8)";
+      const darkColor=season==='winter'?"rgba(100,120,140,.95)":
+                     season==='spring'?"rgba(200,220,240,.85)":
+                     season==='summer'?"rgba(100,110,120,.95)": // Темные облака для грозы
+                     "rgba(50,50,50,.85)";
+      for(let i=0;i<(hvy?20:12);i++){
+        const d=document.createElement("div");d.className="cloud";
+        const w=120+Math.random()*180,h=60+Math.random()*80;
+        d.style.width=w+"px";d.style.height=h+"px";d.style.top=(Math.random()*15)+"px";
+        const fL=Math.random()<.5,sX=fL?-200+Math.random()*innerWidth/2:innerWidth-Math.random()*innerWidth/2;
+        d.style.left=sX+"px";
+        if(hvy){d.style.background=darkColor;d.style.filter="blur(10px)";d.style.opacity=.9}
+        else{d.style.background=color;d.style.filter="blur(12px)";d.style.opacity=.7}
+        c.appendChild(d);cloudArr.push({el:d,fL,speed:.2+Math.random()*.3})
+      }
+    };
+    
+    const moveClouds=()=>{
+      for(const c of cloudArr){let p=parseFloat(c.el.style.left);p+=c.fL?c.speed:-c.speed;if(c.fL&&p>innerWidth+200)p=-300;if(!c.fL&&p<-400)p=innerWidth+200;c.el.style.left=p+"px"}
+      requestAnimationFrame(moveClouds)
+    };
+    
+    const makeFog=()=>{
+      const f=$("fog");f.innerHTML="";
+      const fogColor=season==='spring'?"rgba(255,255,255,.15)":
+                    season==='summer'?"rgba(255,255,255,.1)": // Летом менее плотный туман
+                    "rgba(255,255,255,.25)";
+      for(let i=0;i<4;i++){
+        const d=document.createElement("div");d.className="fog";
+        d.style.width=(300+Math.random()*400)+"px";
+        d.style.height=(100+Math.random()*200)+"px";
+        d.style.bottom=(Math.random()*15)+"%";
+        d.style.left=(Math.random()*80)+"%";
+        d.style.opacity=.25+Math.random()*.15;
+        d.style.background=fogColor;
+        f.appendChild(d);
+      }
+    };
+    
+    const addPeople=(peopleData,weatherMode)=>{
+      if(!peopleData.length)return;
+      peopleEl.innerHTML="";
+      
+      const w=innerWidth,h=innerHeight;
+      
+      let available=[];
+      if(season==='autumn'){
+        if(weatherMode===0||weatherMode===4){
+          available=peopleData.filter(p=>p.type==="chilling"||p.type==="coffee");
+          available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
+        }else if(weatherMode===1||weatherMode===2||weatherMode===3){
+          available=peopleData.filter(p=>p.type==="umbrella");
+        }
+      }else if(season==='winter'){
+        const isJanOrFeb=month===0||month===1;
+        if(weatherMode===0||weatherMode===2){
+          if(isJanOrFeb){
+            available=peopleData.filter(p=>p.type==="dog"||p.type==="running");
+            available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
+          }else{
+            available=peopleData.filter(p=>p.type==="tree"||p.type==="carry");
+            available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
+          }
+        }else if(weatherMode===1){
+          if(isJanOrFeb){
+            const carType=Math.random()<.5?"car":"car2";
+            available=peopleData.filter(p=>p.type===carType);
+          }else{
+            const carType=Math.random()<.5?"car":"car2";
+            available=peopleData.filter(p=>p.type===carType);
+          }
+        }
+} else if(season==='spring'){
+  if(weatherMode===0||weatherMode===2){
+    available=peopleData.filter(p=>p.type==="coffee"||p.type==="couple"||p.type==="walking"||p.type==="phone");
+    available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?2:3);
+  }else if(weatherMode===1){
+    const carPerson = peopleData.find(p=>p.type==="car");
+    if(carPerson) {
+      available = [carPerson];
+    }
+  }
+}else if(season==='summer'){
+        if(weatherMode===0){
+          // Солнечная погода: РАНДОМНО 1-2 персонажа из looking, scooter, walking_summer
+          const goodWeatherPeople = peopleData.filter(p=>p.type==="looking"||p.type==="scooter"||p.type==="walking_summer");
+          // Перемешиваем массив
+          goodWeatherPeople.sort(()=>Math.random()-.5);
+          // Берем 1 или 2 случайных персонажа (50% шанс на 1, 50% на 2)
+          const count = Math.random()<.5 ? 1 : 2;
+          available = goodWeatherPeople.slice(0, count);
+        }else if(weatherMode===1){
+          // Летний дождь: только Скутер
+          const carPerson = peopleData.find(p=>p.type==="scooter");
+          if(carPerson) {
+            available = [carPerson];
+          }
+        }else if(weatherMode===2){
+          // Летняя гроза: только машина
+          const carPerson = peopleData.find(p=>p.type==="car");
+          if(carPerson) {
+            available = [carPerson];
+          }
+        }
+      }
+      
+      if(!available.length)return;
+      
+      const sz=h*0.5;
+      const positions=available.length===1?[.5]:
+                     available.length===2?[.3,.7]:
+                     available.length===3?[.2,.5,.8]:
+                     [.15,.35,.65,.85];
+      
+      available.forEach((p,i)=>{
+        const wrapper=document.createElement("div");
+        wrapper.style.position="absolute";
+        wrapper.style.bottom="120px"; // Изменено: персонажи на траве
+        wrapper.style.left=(positions[i]*w)+"px";
+        wrapper.style.transform="translateX(-50%)";
+        
+        const im=p.img.cloneNode();
+        im.className="person";
+        
+        const sizeMult=p.type==="car"?0.8:1;
+        im.style.height=(sz*sizeMult)+"px";
+        im.style.position="relative";
+        wrapper.appendChild(im);
+        
+        peopleEl.appendChild(wrapper);
+        
+        let pos=positions[i]*w;
+        
+        let direction;
+        if(season==='autumn'){
+          const isRunning=p.type==="running";
+          const isChillingCoffeeOrUmbrella=p.type==="chilling"||p.type==="coffee"||p.type==="umbrella";
+          if(isRunning){
+            direction=1;
+          } else if(isChillingCoffeeOrUmbrella){
+            direction=-1;
+          } else if(p.type==="umbrella"){
+            direction=Math.random()<.5?1:-1;
+          }
+        } else if(season==='winter'){
+          const isRunning=p.type==="running";
+          const isCar=p.type==="car"||p.type==="car2";
+          direction=isCar?1:(isRunning?-1:Math.random()<.5?1:-1);
+        } else if(season==='spring'){
+          if(p.type==="phone"){
+            direction=-1;
+          } else if(p.type==="car"){
+            direction=-1;
+          } else {
+            direction=Math.random()<.5?1:-1;
+          }
+        } else if(season==='summer'){
+          // Летом: looking и scooter движутся по -x, walking_summer по +x, car СТРОГО по -x
+          if(p.type==="looking"){
+            direction=-1; // Движение влево
+          } else if(p.type==="scooter"){
+            direction=-1; // Движение влево (-x)
+          } else if(p.type==="walking_summer"){
+            direction=1; // Движение вправо
+          } else if(p.type==="car"){
+            direction=-1; // Машина движется СТРОГО по -x
+          } else {
+            direction=Math.random()<.5?1:-1;
+          }
+        }
+        
+        // Для машины фиксированная скорость и строгое направление
+        const speed=p.type==="car"?1.5:(Math.random()*.5+.3)*(direction);
+        const animate=()=>{
+          pos+=speed;
+          if(pos<-100)pos=w+100;
+          if(pos>w+100)pos=-100;
+          wrapper.style.left=pos+"px";
+          
+          if(season==='autumn'){
+            im.style.transform = "none";
+          } else if(season==='winter'){
+            const isRunning=p.type==="running";
+            const isCar=p.type==="car"||p.type==="car2";
+            if(!isRunning){
+              if(direction < 0){
+                im.style.transform = "scaleX(-1)";
+              }else{
+                im.style.transform = "scaleX(1)";
+              }
+            }else{
+              im.style.transform = "none";
+            }
+          } else if(season==='spring'){
+            if(p.type==="phone"){
+              im.style.transform = "none";
+            } else if(p.type==="car"){
+              im.style.transform = "scaleX(-1)";
+            } else {
+              if(direction < 0){
+                im.style.transform = "scaleX(-1)";
+              }else{
+                im.style.transform = "scaleX(1)";
+              }
+            }
+          } else if(season==='summer'){
+            // Летние персонажи: НЕ зеркалятся
+            if(p.type==="looking"){
+              // looking всегда смотрит влево
+              im.style.transform = "none";
+            } else if(p.type==="scooter"){
+              // scooter всегда смотрит влево (-x)
+              im.style.transform = "none";
+            } else if(p.type==="walking_summer"){
+              // walking_summer всегда смотрит вправо
+              im.style.transform = "none";
+            } else if(p.type==="car"){
+              // Машина всегда смотрит влево (-x), НЕ зеркалится
+              im.style.transform = "scaleX(-1)";
+            }
+          }
+
+          requestAnimationFrame(animate);
+        };
+        animate();
+      });
+    };
+    
+    const createGround = () => {
+      groundEl.innerHTML = "";
+      const w = innerWidth;
+      
+      if (season === 'autumn') {
+        const ground = document.createElement("div");
+        ground.style.position = "absolute";
+        ground.style.bottom = "0";
+        ground.style.left = "0";
+        ground.style.width = "100%";
+        ground.style.height = "120px";
+        ground.style.background = "linear-gradient(to top, #8B4513 0%, #A0522D 30%, #D2691E 60%, #FF8C00 100%)";
+        ground.style.boxShadow = "0 -5px 15px rgba(0, 0, 0, 0.3)";
+        
+        const texture = document.createElement("div");
+        texture.style.position = "absolute";
+        texture.style.inset = "0";
+        texture.style.backgroundImage = `
+          radial-gradient(circle at 10% 20%, rgba(139, 69, 19, 0.4) 2px, transparent 2px),
+          radial-gradient(circle at 30% 40%, rgba(160, 82, 45, 0.3) 1px, transparent 1px),
+          radial-gradient(circle at 50% 60%, rgba(210, 105, 30, 0.3) 3px, transparent 3px),
+          radial-gradient(circle at 70% 80%, rgba(139, 69, 19, 0.4) 2px, transparent 2px),
+          radial-gradient(circle at 90% 30%, rgba(160, 82, 45, 0.3) 1px, transparent 1px)
+        `;
+        texture.style.backgroundSize = "50px 50px, 30px 30px, 70px 70px, 50px 50px, 30px 30px";
+        
+        ground.appendChild(texture);
+        groundEl.appendChild(ground);
+      } else if (season === 'winter') {
+        const snowCover = document.createElement("div");
+        snowCover.style.position = "absolute";
+        snowCover.style.bottom = "0";
+        snowCover.style.left = "0";
+        snowCover.style.width = "100%";
+        snowCover.style.height = "120px";
+        snowCover.style.background = "linear-gradient(to top, #E6E6FA 0%, #F0F8FF 30%, #FFFFFF 100%)";
+        snowCover.style.boxShadow = "0 -5px 15px rgba(30, 58, 95, 0.2)";
+        groundEl.appendChild(snowCover);
+      } else if (season === 'spring') {
+  const ground = document.createElement("div");
+  ground.style.position = "absolute";
+  ground.style.bottom = "0";
+  ground.style.left = "0";
+  ground.style.width = "100%";
+  ground.style.height = "120px";
+  ground.style.background = "linear-gradient(to top, #6B8E23 0%, #9ACD32 30%, #ADFF2F 100%)";
+  ground.style.boxShadow = "0 -5px 15px rgba(0, 100, 0, 0.3)";
+  
+  const texture = document.createElement("div");
+  texture.style.position = "absolute";
+  texture.style.inset = "0";
+  texture.style.backgroundImage = `
+    radial-gradient(circle at 10% 20%, rgba(107, 142, 35, 0.4) 2px, transparent 2px),
+    radial-gradient(circle at 30% 40%, rgba(154, 205, 50, 0.3) 1px, transparent 1px),
+    radial-gradient(circle at 50% 60%, rgba(173, 255, 47, 0.3) 3px, transparent 3px),
+    radial-gradient(circle at 70% 80%, rgba(107, 142, 35, 0.4) 2px, transparent 2px),
+    radial-gradient(circle at 90% 30%, rgba(154, 205, 50, 0.3) 1px, transparent 1px)
+  `;
+  texture.style.backgroundSize = "50px 50px, 30px 30px, 70px 70px, 50px 50px, 30px 30px";
+  
+  ground.appendChild(texture);
+  groundEl.appendChild(ground);
+}else if (season === 'summer') {
+        // Летняя земля (основа под траву)
+        const ground = document.createElement("div");
+        ground.style.position = "absolute";
+        ground.style.bottom = "0";
+        ground.style.left = "0";
+        ground.style.width = "100%";
+        ground.style.height = "120px";
+        ground.style.background = "linear-gradient(to top, #3a5f3a 0%, #2e8b57 100%)";
+        ground.style.boxShadow = "0 -5px 15px rgba(0, 100, 0, 0.3)";
+        groundEl.appendChild(ground);
+      }
+    };
+    
+    const carpet=(imgs)=>{
+      const c=carpetEl;c.innerHTML="";const w=innerWidth;
+      const isMobile=w<768;
+      
+      if(season==='winter'){
+        const snowCover=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        snowCover.style.position="absolute";
+        snowCover.style.bottom="0";
+        snowCover.style.left="0";
+        snowCover.style.width="100%";
+        snowCover.style.height="120px";
+        snowCover.setAttribute("viewBox",`0 0 ${w} 120`);
+        snowCover.setAttribute("preserveAspectRatio","none");
+        
+        const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+        let d=`M 0,40 `;
+        for(let x=0;x<=w;x+=20){
+          const y=35+Math.sin(x*0.02)*5+Math.random()*3;
+          d+=`L ${x},${y} `;
+        }
+        d+=`L ${w},120 L 0,120 Z`;
+        path.setAttribute("d",d);
+        path.setAttribute("fill","#FFFFFF");
+        path.setAttribute("opacity","0.9");
+        path.setAttribute("filter","drop-shadow(0 2px 8px rgba(30, 58, 95, 0.4))");
+        snowCover.appendChild(path);
+        
+        const shadow=document.createElementNS("http://www.w3.org/2000/svg","path");
+        let d2=`M 0,40 `;
+        for(let x=0;x<=w;x+=20){
+          const y=35+Math.sin(x*0.02)*5+Math.random()*3;
+          d2+=`L ${x},${y} `;
+        }
+        d2+=`L ${w},50 L 0,50 Z`;
+        shadow.setAttribute("d",d2);
+        shadow.setAttribute("fill","url(#snowGradient)");
+        shadow.setAttribute("opacity","0.3");
+        
+        const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+        const gradient=document.createElementNS("http://www.w3.org/2000/svg","linearGradient");
+        gradient.setAttribute("id","snowGradient");
+        gradient.setAttribute("x1","0%");
+        gradient.setAttribute("y1","0%");
+        gradient.setAttribute("x2","0%");
+        gradient.setAttribute("y2","100%");
+        const stop1=document.createElementNS("http://www.w3.org/2000/svg","stop");
+        stop1.setAttribute("offset","0%");
+        stop1.setAttribute("stop-color","#B0C4DE");
+        const stop2=document.createElementNS("http://www.w3.org/2000/svg","stop");
+        stop2.setAttribute("offset","100%");
+        stop2.setAttribute("stop-color","#FFFFFF");
+        gradient.appendChild(stop1);
+        gradient.appendChild(stop2);
+        defs.appendChild(gradient);
+        snowCover.appendChild(defs);
+        snowCover.appendChild(shadow);
+        
+        for(let i=0;i<8;i++){
+          const drift=document.createElementNS("http://www.w3.org/2000/svg","ellipse");
+          drift.setAttribute("cx",Math.random()*w);
+          drift.setAttribute("cy",60+Math.random()*30);
+          drift.setAttribute("rx",40+Math.random()*60);
+          drift.setAttribute("ry",20+Math.random()*15);
+          drift.setAttribute("fill","#FFFFFF");
+          drift.setAttribute("opacity","0.8");
+          drift.setAttribute("filter","drop-shadow(0 1px 4px rgba(30, 58, 95, 0.3))");
+          snowCover.appendChild(drift);
+        }
+        
+        c.appendChild(snowCover);
+      }else if(season==='spring'){
+        const layers=isMobile?
+          [{d:~~(w/15),s:[40,80],o:1,z:3},{d:~~(w/20),s:[30,60],o:.9,z:2},{d:~~(w/25),s:[20,50],o:.8,z:1}]:
+          [{d:~~(w/12),s:[50,100],o:1,z:3},{d:~~(w/16),s:[40,80],o:.9,z:2},{d:~~(w/20),s:[30,70],o:.8,z:1}];
+        
+        layers.forEach(l=>{
+          for(let i=0;i<l.d;i++){
+            const im=imgs[~~(Math.random()*imgs.length)].cloneNode();
+            im.style.position="absolute";
+            im.style.bottom=-(Math.random()*10)+"px";
+            im.style.left=Math.random()*w+"px";
+            const sz=l.s[0]+Math.random()*(l.s[1]-l.s[0]);
+            im.style.width=sz+"px";
+            im.style.transform=`rotate(${Math.random()*360}deg)`;
+            im.style.opacity=l.o;
+            im.style.zIndex=l.z;
+            c.appendChild(im);
+          }
+        });
+      }else if(season==='summer'){
+        // Летний ковер из травы
+        const grassContainer = document.createElement("div");
+        grassContainer.style.position = "absolute";
+        grassContainer.style.bottom = "0";
+        grassContainer.style.left = "0";
+        grassContainer.style.width = "100%";
+        grassContainer.style.height = "120px";
+        grassContainer.style.overflow = "hidden";
+        
+        // Добавляем текстуру травы
+        if (grassImg) {
+          // Создаем повторяющийся паттерн из травы
+          for (let i = 0; i < Math.ceil(w / 200); i++) {
+            const grassPatch = grassImg.cloneNode();
+            grassPatch.style.position = "absolute";
+            grassPatch.style.bottom = "0";
+            grassPatch.style.left = (i * 200) + "px";
+            grassPatch.style.width = "200px";
+            grassPatch.style.height = "120px";
+            grassPatch.style.opacity = "0.9";
+            grassContainer.appendChild(grassPatch);
+          }
+        } else {
+          // Если картинка не загрузилась, используем градиент
+          const fallbackGrass = document.createElement("div");
+          fallbackGrass.style.position = "absolute";
+          fallbackGrass.style.inset = "0";
+          fallbackGrass.style.background = "linear-gradient(to top, #2E8B57 0%, #3CB371 30%, #90EE90 70%, #98FB98 100%)";
+          grassContainer.appendChild(fallbackGrass);
+        }
+        
+        // Добавляем декоративные элементы (цветочки)
+        const flowers = document.createElement("div");
+        flowers.style.position = "absolute";
+        flowers.style.inset = "0";
+        flowers.style.pointerEvents = "none";
+        
+        // Создаем несколько цветочков
+        for (let i = 0; i < 15; i++) {
+          const flower = document.createElement("div");
+          flower.style.position = "absolute";
+          flower.style.width = "8px";
+          flower.style.height = "8px";
+          flower.style.borderRadius = "50%";
+          flower.style.bottom = (Math.random() * 30) + "px";
+          flower.style.left = (Math.random() * 100) + "%";
+          flower.style.backgroundColor = ["#FF69B4", "#FFFF00", "#FF4500", "#FFD700", "#9370DB"][~~(Math.random() * 5)];
+          flower.style.boxShadow = "0 0 3px rgba(255,255,255,0.5)";
+          flowers.appendChild(flower);
+        }
+        
+        grassContainer.appendChild(flowers);
+        c.appendChild(grassContainer);
+      }else{
+        const layers=isMobile?
+          [{d:~~(w/25),s:[40,60],o:1,z:3},{d:~~(w/30),s:[25,45],o:.85,z:2},{d:~~(w/35),s:[15,30],o:.7,z:1}]:
+          [{d:~~(w/18),s:[50,80],o:1,z:3},{d:~~(w/22),s:[35,55],o:.85,z:2},{d:~~(w/26),s:[20,40],o:.7,z:1}];
+        
+        layers.forEach(l=>{
+          for(let i=0;i<l.d;i++){
+            const im=imgs[~~(Math.random()*imgs.length)].cloneNode();
+            im.style.position="absolute";
+            im.style.bottom=-(Math.random()*10)+"px";
+            im.style.left=Math.random()*w+"px";
+            const sz=l.s[0]+Math.random()*(l.s[1]-l.s[0]);
+            im.style.width=sz+"px";
+            im.style.transform=`rotate(${Math.random()*360}deg)`;
+            im.style.opacity=l.o;
+            im.style.zIndex=l.z;
+            c.appendChild(im);
+          }
+        });
+      }
+    };
+    
+    let particles=[],drops=[],winds=[],particleImgs=[],peopleData=[],backgroundImg=null,grassImg=null;
+    const build=()=>{
+      createGround();
+      
+      if(backgroundImg){
+        const bgContainer=season==='autumn'?autumnBg:
+                         season==='winter'?winterBg:
+                         season==='spring'?springBg:
+                         season==='summer'?summerBg:autumnBg;
+        bgContainer.style.display="block";
+        bgContainer.innerHTML="";
+        const bgImg=backgroundImg.cloneNode();
+        
+        if(season==='autumn'){
+          bgImg.style.width="100%";
+          bgImg.style.height="100%";
+          bgImg.style.objectFit="cover";
+          bgImg.style.position="relative";
+          bgImg.style.top="-20px";
+        } else if(season==='winter'){
+          bgImg.style.width="100%";
+          bgImg.style.height="100%";
+          bgImg.style.objectFit="cover";
+        } else if(season==='spring'){
+          bgImg.style.width="100%";
+          bgImg.style.height="100%";
+          bgImg.style.objectFit="contain";
+          bgImg.style.objectPosition = "center 50%";
+          bgImg.style.transform = "scale(0.8)";
+          bgImg.style.transformOrigin = "center center";
+          bgImg.style.top = "5%";
+          bgImg.style.position = "relative";
+        } else if(season==='summer'){
+          // Летние деревья
+          bgImg.style.width="100%";
+          bgImg.style.height="100%";
+          bgImg.style.objectFit="cover";
+          bgImg.style.objectPosition = "center bottom";
+          bgImg.style.position = "relative";
+        }
+        
+        bgImg.style.display="block";
+        bgContainer.appendChild(bgImg);
+      }
+      
+      if(season==='autumn'){
+        if([0,3,4].includes(mode)){const n=[40,30,30,30,50][mode];for(let i=0;i<n;i++)particles.push(new Particle(particleImgs,'leaf'))}
+        if([1,2,3].includes(mode)){
+          let n, heavy;
+          if(mode===2){
+            n=350;
+            heavy=true;
+          }else if(mode===3){
+            n=250;
+            heavy=true;
+          }else{
+            n=150;
+            heavy=false;
+          }
+          for(let i=0;i<n;i++)drops.push(new Raindrop(heavy))
+        }
+        if([0,4].includes(mode)){const n=mode===4?7:5;for(let i=0;i<n;i++)winds.push(new WindLine(1))}
+        if(mode===2){
+          $("overlay").style.display="block";
+          makeClouds(1);
+          for(let i=0;i<12;i++)winds.push(new WindLine(-1));
+        }
+        else if([1,3].includes(mode)){
+          makeClouds(mode===3?1:0);
+          if(Math.random()<.3)makeFog()
+        }
+        else if([0,4].includes(mode)&&Math.random()<.1)makeFog();
+      }else if(season==='winter'){
+        if([0,1,2].includes(mode)){const n=[80,150,100][mode];for(let i=0;i<n;i++)particles.push(new Particle(particleImgs,'snow'))}
+        if(mode===1){$("overlay").style.display="block";makeClouds(1);for(let i=0;i<10;i++)winds.push(new WindLine(-1))}
+        else if(mode===2){for(let i=0;i<5;i++)winds.push(new WindLine(1))}
+        if([0,2].includes(mode)){makeClouds(0);if(Math.random()<.4)makeFog()}
+      }else if(season==='spring'){
+        if(mode===0){
+          const n=100;
+          for(let i=0;i<n;i++)particles.push(new Particle(particleImgs,'blossom'));
+          makeClouds(0);
+        }else if(mode===1){
+          const n=200;
+          for(let i=0;i<n;i++)drops.push(new Raindrop(false));
+          $("overlay").style.display="block";
+          makeClouds(1);
+          if(Math.random()<.4)makeFog();
+        }else if(mode===2){
+          const n=80;
+          for(let i=0;i<n;i++)particles.push(new Particle(particleImgs,'blossom'));
+          for(let i=0;i<6;i++)winds.push(new WindLine(1));
+          makeClouds(1);
+          if(Math.random()<.3)makeFog();
+        }
+      }else if(season==='summer'){
+        if(mode===0){
+          // Солнечная погода - только облака
+          makeClouds(0);
+          if(Math.random()<.2)makeFog();
+        } else if(mode===1){
+  // Летний дождь (без затемнения, белые облака)
+  const n=200;
+  for(let i=0;i<n;i++)drops.push(new Raindrop(false));
+  $("overlay").style.display="none"; // Убираем затемнение
+  makeClouds(0); // Белые облака вместо темных
+  if(Math.random()<.4)makeFog();
+}else if(mode===2){
+          // Летняя гроза
+          const n=300; // Больше капель для грозы
+          for(let i=0;i<n;i++)drops.push(new Raindrop(true)); // Тяжелый дождь
+          $("overlay").style.display="block";
+          makeClouds(2); // Очень темные облака
+          for(let i=0;i<10;i++)winds.push(new WindLine(-1)); // Сильный ветер
+          if(Math.random()<.5)makeFog();
+        }
+      }
+      
+      carpet(particleImgs);
+      addPeople(peopleData,mode);
+      moveClouds();
+    };
+    
+    const anim=()=>{
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      
+      if((season==='autumn' && [2,3].includes(mode)) || (season==='spring' && mode===1) || (season==='summer' && (mode===2))) {
+        ctx.save();
+        ctx.globalAlpha = 0.03;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+      
+      particles.forEach(p=>{p.update();p.draw()});
+      drops.forEach(d=>{d.update();d.draw()});
+      winds.forEach(w=>{w.update();w.draw()});
+      requestAnimationFrame(anim)
+    };
+    
+    Promise.all([
+      preload(currentRes.particles),
+      preloadPeople(),
+      preloadBackground(),
+      preloadGrass()
+    ]).then(([pImgs,peopleD,bgImg,gImg])=>{
+      particleImgs=pImgs;
+      peopleData=peopleD;
+      backgroundImg=bgImg;
+      grassImg=gImg;
+      build();
+      anim();
+    });
+  </script>
+</body>
+</html>
