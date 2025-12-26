@@ -409,193 +409,207 @@
       }
     };
     
-    const addPeople=(peopleData,weatherMode)=>{
-      if(!peopleData.length)return;
-      peopleEl.innerHTML="";
-      
-      const w=innerWidth,h=innerHeight;
-      
-      let available=[];
-      if(season==='autumn'){
-        if(weatherMode===0||weatherMode===4){
-          available=peopleData.filter(p=>p.type==="chilling"||p.type==="coffee");
-          available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
-        }else if(weatherMode===1||weatherMode===2||weatherMode===3){
-          available=peopleData.filter(p=>p.type==="umbrella");
-        }
-      }else if(season==='winter'){
-        const isJanOrFeb=month===0||month===1;
-        if(weatherMode===0||weatherMode===2){
-          if(isJanOrFeb){
-            available=peopleData.filter(p=>p.type==="dog"||p.type==="running");
-            available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
-          }else{
-            available=peopleData.filter(p=>p.type==="tree"||p.type==="carry");
-            available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?1:2);
-          }
-        }else if(weatherMode===1){
-          if(isJanOrFeb){
-            const carType=Math.random()<.5?"car":"car2";
-            available=peopleData.filter(p=>p.type===carType);
-          }else{
-            const carType=Math.random()<.5?"car":"car2";
-            available=peopleData.filter(p=>p.type===carType);
-          }
-        }
-} else if(season==='spring'){
-  if(weatherMode===0||weatherMode===2){
-    available=peopleData.filter(p=>p.type==="coffee"||p.type==="couple"||p.type==="walking"||p.type==="phone");
-    available=available.sort(()=>Math.random()-.5).slice(0,Math.random()<.5?2:3);
-  }else if(weatherMode===1){
-    const carPerson = peopleData.find(p=>p.type==="car");
-    if(carPerson) {
-      available = [carPerson];
-    }
-  }
-}else if(season==='summer'){
-        if(weatherMode===0){
-          // Солнечная погода: РАНДОМНО 1-2 персонажа из looking, scooter, walking_summer
-          const goodWeatherPeople = peopleData.filter(p=>p.type==="looking"||p.type==="scooter"||p.type==="walking_summer");
-          // Перемешиваем массив
-          goodWeatherPeople.sort(()=>Math.random()-.5);
-          // Берем 1 или 2 случайных персонажа (50% шанс на 1, 50% на 2)
-          const count = Math.random()<.5 ? 1 : 2;
-          available = goodWeatherPeople.slice(0, count);
-        }else if(weatherMode===1){
-          // Летний дождь: только Скутер
-          const carPerson = peopleData.find(p=>p.type==="scooter");
-          if(carPerson) {
-            available = [carPerson];
-          }
-        }else if(weatherMode===2){
-          // Летняя гроза: только машина
-          const carPerson = peopleData.find(p=>p.type==="car");
-          if(carPerson) {
-            available = [carPerson];
-          }
-        }
-      }
-      
-      if(!available.length)return;
-      
-      const sz=h*0.5;
-      const positions=available.length===1?[.5]:
-                     available.length===2?[.3,.7]:
-                     available.length===3?[.2,.5,.8]:
-                     [.15,.35,.65,.85];
-      
-      available.forEach((p,i)=>{
-        const wrapper=document.createElement("div");
-        wrapper.style.position="absolute";
-        wrapper.style.bottom="120px"; // Изменено: персонажи на траве
-        wrapper.style.left=(positions[i]*w)+"px";
-        wrapper.style.transform="translateX(-50%)";
-        
-        const im=p.img.cloneNode();
-        im.className="person";
-        
-        const sizeMult=p.type==="car"?0.8:1;
-        im.style.height=(sz*sizeMult)+"px";
-        im.style.position="relative";
-        wrapper.appendChild(im);
-        
-        peopleEl.appendChild(wrapper);
-        
-        let pos=positions[i]*w;
-        
-        let direction;
-        if(season==='autumn'){
-          const isRunning=p.type==="running";
-          const isChillingCoffeeOrUmbrella=p.type==="chilling"||p.type==="coffee"||p.type==="umbrella";
-          if(isRunning){
-            direction=1;
-          } else if(isChillingCoffeeOrUmbrella){
-            direction=-1;
-          } else if(p.type==="umbrella"){
-            direction=Math.random()<.5?1:-1;
-          }
-        } else if(season==='winter'){
-          const isRunning=p.type==="running";
-          const isCar=p.type==="car"||p.type==="car2";
-          direction=isCar?1:(isRunning?-1:Math.random()<.5?1:-1);
-        } else if(season==='spring'){
-          if(p.type==="phone"){
-            direction=-1;
-          } else if(p.type==="car"){
-            direction=-1;
-          } else {
-            direction=Math.random()<.5?1:-1;
-          }
-        } else if(season==='summer'){
-          // Летом: looking и scooter движутся по -x, walking_summer по +x, car СТРОГО по -x
-          if(p.type==="looking"){
-            direction=-1; // Движение влево
-          } else if(p.type==="scooter"){
-            direction=-1; // Движение влево (-x)
-          } else if(p.type==="walking_summer"){
-            direction=1; // Движение вправо
-          } else if(p.type==="car"){
-            direction=-1; // Машина движется СТРОГО по -x
-          } else {
-            direction=Math.random()<.5?1:-1;
-          }
-        }
-        
-        // Для машины фиксированная скорость и строгое направление
-        const speed=p.type==="car"?1.5:(Math.random()*.5+.3)*(direction);
-        const animate=()=>{
-          pos+=speed;
-          if(pos<-100)pos=w+100;
-          if(pos>w+100)pos=-100;
-          wrapper.style.left=pos+"px";
-          
-          if(season==='autumn'){
-            im.style.transform = "none";
-          } else if(season==='winter'){
-            const isRunning=p.type==="running";
-            const isCar=p.type==="car"||p.type==="car2";
-            if(!isRunning){
-              if(direction < 0){
-                im.style.transform = "scaleX(-1)";
-              }else{
-                im.style.transform = "scaleX(1)";
-              }
-            }else{
-              im.style.transform = "none";
-            }
-          } else if(season==='spring'){
-            if(p.type==="phone"){
-              im.style.transform = "none";
-            } else if(p.type==="car"){
-              im.style.transform = "scaleX(-1)";
-            } else {
-              if(direction < 0){
-                im.style.transform = "scaleX(-1)";
-              }else{
-                im.style.transform = "scaleX(1)";
-              }
-            }
-          } else if(season==='summer'){
-            // Летние персонажи: НЕ зеркалятся
-            if(p.type==="looking"){
-              // looking всегда смотрит влево
-              im.style.transform = "none";
-            } else if(p.type==="scooter"){
-              // scooter всегда смотрит влево (-x)
-              im.style.transform = "none";
-            } else if(p.type==="walking_summer"){
-              // walking_summer всегда смотрит вправо
-              im.style.transform = "none";
-            } else if(p.type==="car"){
-              // Машина всегда смотрит влево (-x), НЕ зеркалится
-              im.style.transform = "scaleX(-1)";
-            }
-          }
+    const addPeople = (peopleData, weatherMode) => {
+        if (!peopleData.length) return;
+        peopleEl.innerHTML = "";
 
-          requestAnimationFrame(animate);
-        };
-        animate();
-      });
+        const w = innerWidth,
+            h = innerHeight;
+
+        // Определяем высоту поверхности для каждого сезона с поправками
+        let surfaceHeight;
+        if (season === 'winter') {
+            // Зимой снег имеет волнообразную форму SVG, средняя высота около 80px
+            surfaceHeight = 80;
+        } else if (season === 'spring') {
+            // Весной цветочный ковер высотой около 60px
+            surfaceHeight = 60;
+        } else if (season === 'summer') {
+            // Летом трава + цветочки, высота около 100px
+            surfaceHeight = 100;
+        } else {
+            // Осенью лиственный ковер, высота около 70px
+            surfaceHeight = 70;
+        }
+
+        let available = [];
+        if (season === 'autumn') {
+            if (weatherMode === 0 || weatherMode === 4) {
+                available = peopleData.filter(p => p.type === "chilling" || p.type === "coffee");
+                available = available.sort(() => Math.random() - .5).slice(0, Math.random() < .5 ? 1 : 2);
+            } else if (weatherMode === 1 || weatherMode === 2 || weatherMode === 3) {
+                available = peopleData.filter(p => p.type === "umbrella");
+            }
+        } else if (season === 'winter') {
+            const isJanOrFeb = month === 0 || month === 1;
+            if (weatherMode === 0 || weatherMode === 2) {
+                if (isJanOrFeb) {
+                    available = peopleData.filter(p => p.type === "dog" || p.type === "running");
+                    available = available.sort(() => Math.random() - .5).slice(0, Math.random() < .5 ? 1 : 2);
+                } else {
+                    available = peopleData.filter(p => p.type === "tree" || p.type === "carry");
+                    available = available.sort(() => Math.random() - .5).slice(0, Math.random() < .5 ? 1 : 2);
+                }
+            } else if (weatherMode === 1) {
+                if (isJanOrFeb) {
+                    const carType = Math.random() < .5 ? "car" : "car2";
+                    available = peopleData.filter(p => p.type === carType);
+                } else {
+                    const carType = Math.random() < .5 ? "car" : "car2";
+                    available = peopleData.filter(p => p.type === carType);
+                }
+            }
+        } else if (season === 'spring') {
+            if (weatherMode === 0 || weatherMode === 2) {
+                available = peopleData.filter(p => p.type === "coffee" || p.type === "couple" || p.type === "walking" || p.type === "phone");
+                available = available.sort(() => Math.random() - .5).slice(0, Math.random() < .5 ? 2 : 3);
+            } else if (weatherMode === 1) {
+                const carPerson = peopleData.find(p => p.type === "car");
+                if (carPerson) {
+                    available = [carPerson];
+                }
+            }
+        } else if (season === 'summer') {
+            if (weatherMode === 0) {
+                const goodWeatherPeople = peopleData.filter(p => p.type === "looking" || p.type === "scooter" || p.type === "walking_summer");
+                goodWeatherPeople.sort(() => Math.random() - .5);
+                const count = Math.random() < .5 ? 1 : 2;
+                available = goodWeatherPeople.slice(0, count);
+            } else if (weatherMode === 1) {
+                const carPerson = peopleData.find(p => p.type === "scooter");
+                if (carPerson) {
+                    available = [carPerson];
+                }
+            } else if (weatherMode === 2) {
+                const carPerson = peopleData.find(p => p.type === "car");
+                if (carPerson) {
+                    available = [carPerson];
+                }
+            }
+        }
+
+        if (!available.length) return;
+
+        const sz = h * 0.5;
+        const positions = available.length === 1 ? [.5] :
+            available.length === 2 ? [.3, .7] :
+            available.length === 3 ? [.2, .5, .8] :
+            [.15, .35, .65, .85];
+
+        available.forEach((p, i) => {
+            const wrapper = document.createElement("div");
+            wrapper.style.position = "absolute";
+            
+            // Для автомобилей ставим чуть ниже, чтобы "колеса касались дороги"
+            let bottomOffset = surfaceHeight;
+            if (p.type === "car" || p.type === "car2" || p.type === "scooter") {
+                bottomOffset = surfaceHeight - 15; // Машины и скутеры чуть ниже
+            } else if (p.type === "running" || p.type === "dog") {
+                bottomOffset = surfaceHeight - 5; // Бегущие персонажи чуть ниже
+            }
+            
+            wrapper.style.bottom = bottomOffset + "px";
+            wrapper.style.left = (positions[i] * w) + "px";
+            wrapper.style.transform = "translateX(-50%)";
+
+            const im = p.img.cloneNode();
+            im.className = "person";
+
+            const sizeMult = p.type === "car" || p.type === "car2" ? 0.8 : 1;
+            im.style.height = (sz * sizeMult) + "px";
+            im.style.position = "relative";
+            wrapper.appendChild(im);
+
+            peopleEl.appendChild(wrapper);
+
+            let pos = positions[i] * w;
+
+            let direction;
+            if (season === 'autumn') {
+                const isRunning = p.type === "running";
+                const isChillingCoffeeOrUmbrella = p.type === "chilling" || p.type === "coffee" || p.type === "umbrella";
+                if (isRunning) {
+                    direction = 1;
+                } else if (isChillingCoffeeOrUmbrella) {
+                    direction = -1;
+                } else if (p.type === "umbrella") {
+                    direction = Math.random() < .5 ? 1 : -1;
+                }
+            } else if (season === 'winter') {
+                const isRunning = p.type === "running";
+                const isCar = p.type === "car" || p.type === "car2";
+                direction = isCar ? 1 : (isRunning ? -1 : Math.random() < .5 ? 1 : -1);
+            } else if (season === 'spring') {
+                if (p.type === "phone") {
+                    direction = -1;
+                } else if (p.type === "car") {
+                    direction = -1;
+                } else {
+                    direction = Math.random() < .5 ? 1 : -1;
+                }
+            } else if (season === 'summer') {
+                if (p.type === "looking") {
+                    direction = -1;
+                } else if (p.type === "scooter") {
+                    direction = -1;
+                } else if (p.type === "walking_summer") {
+                    direction = 1;
+                } else if (p.type === "car") {
+                    direction = -1;
+                } else {
+                    direction = Math.random() < .5 ? 1 : -1;
+                }
+            }
+
+            const speed = p.type === "car" || p.type === "car2" ? 1.5 : (Math.random() * .5 + .3) * (direction);
+            const animate = () => {
+                pos += speed;
+                if (pos < -100) pos = w + 100;
+                if (pos > w + 100) pos = -100;
+                wrapper.style.left = pos + "px";
+
+                if (season === 'autumn') {
+                    im.style.transform = "none";
+                } else if (season === 'winter') {
+                    const isRunning = p.type === "running";
+                    const isCar = p.type === "car" || p.type === "car2";
+                    if (!isRunning) {
+                        if (direction < 0) {
+                            im.style.transform = "scaleX(-1)";
+                        } else {
+                            im.style.transform = "scaleX(1)";
+                        }
+                    } else {
+                        im.style.transform = "none";
+                    }
+                } else if (season === 'spring') {
+                    if (p.type === "phone") {
+                        im.style.transform = "none";
+                    } else if (p.type === "car") {
+                        im.style.transform = "scaleX(-1)";
+                    } else {
+                        if (direction < 0) {
+                            im.style.transform = "scaleX(-1)";
+                        } else {
+                            im.style.transform = "scaleX(1)";
+                        }
+                    }
+                } else if (season === 'summer') {
+                    if (p.type === "looking") {
+                        im.style.transform = "none";
+                    } else if (p.type === "scooter") {
+                        im.style.transform = "none";
+                    } else if (p.type === "walking_summer") {
+                        im.style.transform = "none";
+                    } else if (p.type === "car") {
+                        im.style.transform = "scaleX(-1)";
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            };
+            animate();
+        });
     };
     
     const createGround = () => {
